@@ -59,6 +59,15 @@ class Tests(unittest.TestCase):
             finally:
                 djmix.SETTINGS = old
 
+    def test_web_addresses(self):
+        self.assertTrue(djmix.is_url("https://example.com/a.mp3"))
+        self.assertFalse(djmix.is_url("mix.mp3"))
+        self.assertEqual(djmix.url_name("https://example.com/sets/My%20Mix.flac?x=1"), "My Mix.flac")
+        self.assertEqual(djmix.url_name("https://example.com/..%2F..%2Fetc"), "etc.mp3")
+        self.assertEqual(djmix.url_name("https://example.com/"), "mix.mp3")
+        with self.assertRaises(SystemExit):
+            djmix.fetch("https://www.youtube.com/watch?v=8YmXyBI1-Wk")
+
 
 if __name__ == "__main__":
     unittest.main()
