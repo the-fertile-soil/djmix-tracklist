@@ -15,7 +15,7 @@ One file, `djmix.py`.
 
     audio -> ffmpeg (12 s sample every 30 s) -> Shazam (shazamio, one at a time)
           -> mix.hits.jsonl (append only) -> list -> mix.tracks.txt
-          -> person listens and edits -> html --youtube LINK -> mix.html (plays from YouTube)
+          -> person listens and edits -> html --youtube LINK -> mix.html (youtube, backup or audio; saved choice)
 
 `at` re-checks five samples around one time and saves nothing.
 
