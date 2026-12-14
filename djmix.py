@@ -5,7 +5,8 @@
   python djmix.py scan  mix.mp3          listen to the mix (slow, safe to stop)
   python djmix.py list  mix.mp3          write mix.tracks.txt for you to correct
   python djmix.py at    mix.mp3 11:01    re-check one moment
-  python djmix.py html  mix.mp3          make mix.html, a clickable page
+  python djmix.py html  mix.mp3 --youtube LINK
+                                        make mix.html, a clickable page
 
 Run "python djmix.py COMMAND -h" for options.
 """
@@ -20,7 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from urllib.parse import quote, quote_plus
+from urllib.parse import parse_qs, quote, quote_plus, urlsplit
 
 SAMPLE = 12        # seconds of audio sent for each lookup
 TIMEOUT = 15       # give up on one lookup after this many seconds
@@ -300,6 +301,52 @@ def items(tracks):
         for t, artist, title in tracks)
 
 
+AUDIO_PLAYER = '<audio controls preload="metadata" src="{src}"></audio>'
+
+AUDIO_SCRIPT = """<script>
+const player = document.querySelector("audio");
+document.querySelectorAll("button[data-t]").forEach(b => b.onclick = () => {
+  player.currentTime = Number(b.dataset.t);
+  player.play();
+});
+</script>"""
+
+YOUTUBE_PLAYER = ('<iframe id="yt" src="https://www.youtube-nocookie.com/embed/{id}'
+                  '?enablejsapi=1&amp;rel=0&amp;playsinline=1" title="YouTube player" '
+                  'allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen '
+                  'referrerpolicy="strict-origin-when-cross-origin"></iframe>')
+
+YOUTUBE_SCRIPT = """<script>
+const frame = document.querySelector("#yt");
+const send = (func, args) => frame.contentWindow.postMessage(
+  JSON.stringify({ event: "command", func: func, args: args || [] }),
+  "https://www.youtube-nocookie.com");
+document.querySelectorAll("button[data-t]").forEach(b => b.onclick = () => {
+  send("seekTo", [Number(b.dataset.t), true]);
+  send("playVideo");
+  frame.scrollIntoView({ block: "nearest" });
+});
+</script>"""
+
+
+def youtube_id(link):
+    """The video id from a youtube.com or youtu.be link, or None."""
+    parts = urlsplit(link if "://" in link else "https://" + link)
+    host = (parts.hostname or "").lower()
+    if host.startswith("www.") or host.startswith("m."):
+        host = host.split(".", 1)[1]
+    path = [p for p in parts.path.split("/") if p]
+    found = None
+    if host == "youtu.be" and path:
+        found = path[0]
+    elif host in ("youtube.com", "youtube-nocookie.com"):
+        if path[:1] == ["watch"]:
+            found = parse_qs(parts.query).get("v", [None])[0]
+        elif len(path) > 1 and path[0] in ("live", "embed", "shorts"):
+            found = path[1]
+    return found if found and re.fullmatch(r"[A-Za-z0-9_-]{11}", found) else None
+
+
 PAGE = """<!doctype html>
 <html lang="en">
 <head>
@@ -311,6 +358,7 @@ PAGE = """<!doctype html>
 body {{ max-width: 46rem; margin: 0 auto; padding: 2rem 1rem; text-align: left;
        font: 1.05rem/1.7 system-ui, sans-serif; color: #2a2230; background: #faf7f2; }}
 audio {{ width: 100%; position: sticky; top: 0; }}
+iframe {{ display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }}
 ul {{ list-style: none; padding: 0; }}
 li {{ margin: 0 0 .9rem; }}
 button {{ font: inherit; min-width: 5rem; cursor: pointer; }}
@@ -320,7 +368,7 @@ a {{ color: #7a3fd1; }}
 <body>
 <h1>{title}</h1>
 
-<audio controls preload="metadata" src="{audio}"></audio>
+{player}
 
 <p>Press a time to jump there. Names open a YouTube search in a new tab.</p>
 
@@ -328,19 +376,30 @@ a {{ color: #7a3fd1; }}
 {main}
 </ul>
 {extra}
-<script>
-const player = document.querySelector("audio");
-document.querySelectorAll("button[data-t]").forEach(b => b.onclick = () => {{
-  player.currentTime = Number(b.dataset.t);
-  player.play();
-}});
-</script>
+{script}
 </body>
 </html>
 """
 
 
+def player_for(args):
+    """YouTube by default. Your own audio file only when you ask for it."""
+    if args.youtube:
+        if args.local_audio or args.audio_url:
+            die("use --youtube or your own audio (--local-audio, --audio-url), not both.")
+        video = youtube_id(args.youtube)
+        if not video:
+            die(f"that is not a YouTube video link: {args.youtube}")
+        return YOUTUBE_PLAYER.format(id=video), YOUTUBE_SCRIPT
+    if not (args.local_audio or args.audio_url):
+        die("add --youtube LINK to play the mix from YouTube. If you have the right "
+            "to publish the audio file itself, add --local-audio instead.")
+    src = args.audio_url or quote(os.path.basename(args.mix))
+    return AUDIO_PLAYER.format(src=html.escape(src)), AUDIO_SCRIPT
+
+
 def make_html(args):
+    player, script = player_for(args)
     source = beside(args.mix, ".tracks.txt")
     if not os.path.exists(source):
         die(f"no track list yet. Run: python djmix.py list {quote_arg(args.mix)}")
@@ -363,9 +422,14 @@ def make_html(args):
     name = args.title or os.path.basename(beside(args.mix, ""))
     with open(out, "w", encoding="utf-8") as f:
         f.write(PAGE.format(title=html.escape(name), main=items(tracks), extra=extra,
-                            audio=html.escape(args.audio_url or
-                                              quote(os.path.basename(args.mix)))))
-    print(f"Saved {out} . Tracks confirmed: {len(tracks)}. Keep it next to the audio file.")
+                            player=player, script=script))
+    print(f"Saved {out} . Tracks confirmed: {len(tracks)}.")
+    if args.youtube:
+        print("YouTube does not play on a page opened by double-clicking. To try it, run "
+              "python -m http.server in that folder, then open "
+              f"http://localhost:8000/{quote(os.path.basename(out))}")
+    elif not args.audio_url:
+        print("Keep it next to the audio file.")
     if unsure and not args.include_unsure:
         print(f"{len(unsure)} lines still marked ? were left out "
               "(--include-unsure shows them).")
@@ -401,7 +465,10 @@ def main():
     h = sub.add_parser("html", help="make a clickable page")
     h.add_argument("mix")
     h.add_argument("--title")
-    h.add_argument("--audio-url", help="web address of the audio, if not next to the page")
+    h.add_argument("--youtube", metavar="LINK", help="play the mix from this YouTube video (usual way)")
+    h.add_argument("--local-audio", action="store_true",
+                   help="play your audio file, if you have the right to publish it")
+    h.add_argument("--audio-url", help="web address of your own hosted audio")
     h.add_argument("--include-unsure", action="store_true")
     h.set_defaults(run=make_html)
     args = ap.parse_args()

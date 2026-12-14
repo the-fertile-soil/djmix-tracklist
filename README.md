@@ -99,13 +99,24 @@ and changes no files.
 **5. Make the page.**
 
 ```
-python djmix.py html mix.mp3 --title "My mix"
+python djmix.py html mix.mp3 --title "My mix" --youtube "https://www.youtube.com/watch?v=VIDEO_ID"
 ```
 
-This makes `mix.html`. Keep it in the same folder as the audio file and open it
-in a browser. Lines still marked `?` are left out unless you add
-`--include-unsure`. If the audio is hosted somewhere else, add
-`--audio-url https://...`. Artist and title links open a YouTube **search**, so
+This makes `mix.html`. It plays the mix from YouTube, so you do not host or copy
+anyone's audio, and the video's owner gets the views. Use the video that your
+audio came from, so the times line up.
+
+YouTube does not play on a page opened by double-clicking. To try it, run
+`python -m http.server` in that folder and open
+`http://localhost:8000/mix.html`. On a website it just works. On a phone,
+YouTube may stop when the screen turns off.
+
+If the recording is yours, or you have permission to publish it, use
+`--local-audio` instead of `--youtube` and keep the page next to the audio file.
+If you host that audio somewhere else, use `--audio-url https://...`.
+
+Lines still marked `?` are left out unless you add `--include-unsure`. Artist
+and title links open a YouTube **search**, so
 they never point at a guessed video.
 
 ## What goes wrong, and what to do

@@ -11,7 +11,7 @@ Run commands from the folder that holds `djmix.py`. See README.md to install.
 2. `python djmix.py scan MIX` (long; rerun to resume or retry failures)
 3. `python djmix.py list MIX` writes `MIX.tracks.txt` (the mix name without its extension), or `MIX.tracks.new.txt` if that exists
 4. For doubtful times run `python djmix.py at MIX M:SS`
-5. `python djmix.py html MIX --title "..."`
+5. `python djmix.py html MIX --title "..." --youtube LINK` (plays from YouTube). Use `--local-audio` only if the person says they may publish the audio
 
 For "what is playing at M:SS?", run only `at` and report what each sample
 heard. If they disagree, say so.
