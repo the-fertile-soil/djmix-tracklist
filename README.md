@@ -74,6 +74,11 @@ the folder and activate `.venv` again before you use the tool.
 Use the path to your own file in place of `mix.mp3`. Put quotes around names
 with spaces.
 
+You can also give a direct link to an audio file in place of `mix.mp3`, in
+quotes. The tool downloads it once into the folder you are in. It does not
+download from YouTube. In `html`, the same link becomes the audio the page uses
+for `backup` or `audio`.
+
 **1. Try 10 minutes first.**
 
 ```

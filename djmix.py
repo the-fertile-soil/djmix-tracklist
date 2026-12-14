@@ -4,6 +4,7 @@
   python djmix.py check                  test that everything is installed
   python djmix.py setup                  choose how your pages play (saved)
   python djmix.py scan  mix.mp3          listen to the mix (slow, safe to stop)
+                                        (a direct https:// link to audio also works)
   python djmix.py list  mix.mp3          write mix.tracks.txt for you to correct
   python djmix.py at    mix.mp3 11:01    re-check one moment
   python djmix.py html  mix.mp3 --youtube LINK
@@ -22,7 +23,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from urllib.parse import parse_qs, quote, quote_plus, urlsplit
+from urllib.error import URLError
+from urllib.parse import parse_qs, quote, quote_plus, unquote, urlsplit
+from urllib.request import Request, urlopen
 
 SAMPLE = 12        # seconds of audio sent for each lookup
 TIMEOUT = 15       # give up on one lookup after this many seconds
@@ -67,6 +70,50 @@ def need(mix=None):
             die(f"{tool} is not installed. See 'Install' in README.md.")
     if mix is not None and not os.path.isfile(mix):
         die(f"cannot find the file '{mix}'.")
+
+
+def is_url(mix):
+    return mix.lower().startswith(("http://", "https://"))
+
+
+def url_name(url):
+    """A safe local file name for the audio at this web address."""
+    name = unquote(urlsplit(url).path).rsplit("/", 1)[-1]
+    name = re.sub(r"[^\w .()-]", "_", name).strip(" .")
+    if not name:
+        return "mix.mp3"
+    return name if os.path.splitext(name)[1] else name + ".mp3"
+
+
+def fetch(url):
+    """Download the audio at a direct link once, into this folder."""
+    host = (urlsplit(url).hostname or "").lower()
+    if host == "youtu.be" or host.endswith(("youtube.com", "youtube-nocookie.com")):
+        die("this tool does not download from YouTube. Give it your audio file or a "
+            "direct link to it, and pass the video with html --youtube LINK.")
+    name = url_name(url)
+    if os.path.isfile(name):
+        print(f"Using the copy already downloaded: {name}")
+        return name
+    print(f"Downloading to {name} ...")
+    part = name + ".part"
+    try:
+        request = Request(url, headers={"User-Agent": "djmix-tracklist"})
+        with urlopen(request, timeout=60) as reply:
+            if reply.headers.get_content_type() == "text/html":
+                die("that link is a web page, not an audio file. Use a direct link to the audio.")
+            with open(part, "wb") as f:
+                shutil.copyfileobj(reply, f)
+            size = reply.headers.get("Content-Length")
+        if size and os.path.getsize(part) != int(size):
+            die("the download stopped early. Run the command again.")
+        os.replace(part, name)
+    except (URLError, OSError, ValueError) as e:
+        die(f"could not download the audio: {e}")
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+    return name
 
 
 def path_arg(path):
@@ -604,6 +651,12 @@ def main():
     h.set_defaults(run=make_html)
     args = ap.parse_args()
     try:
+        if is_url(getattr(args, "mix", "")):
+            if args.run is make_html:
+                args.audio_url = args.audio_url or args.mix  # the page plays it from there
+                args.mix = url_name(args.mix)
+            else:
+                args.mix = fetch(args.mix)
         result = args.run(args)
         if asyncio.iscoroutine(result):
             asyncio.run(result)
