@@ -1,67 +1,146 @@
 # djmix-tracklist
 
-Build a timestamped track list from a long DJ mix or live set.
+Turn a long DJ mix or live set into a timestamped track list, then into a web
+page where each time jumps to that point in the mix.
 
-The tool cuts short samples from the recording, identifies each one with Shazam,
-and merges the results into a list you can paste into a web page or a post.
-It was built by The Fertile Soil to add track lists to our community DJ recordings.
+The tool cuts short samples from your recording, asks Shazam what each one is,
+and writes a list that **you check and correct**. It gets many tracks right. It
+also gets some wrong, so treat its list as a first draft.
 
-## Requirements
+## Before you start
 
-- Python 3.10 or newer
-- ffmpeg and ffprobe
-- `pip install -r requirements.txt`
+- A fingerprint of each 12 second sample is sent to Shazam, through the unofficial
+  [shazamio](https://github.com/shazamio/ShazamIO) library. It can change or
+  stop working at any time. Do not use it on audio you must keep private.
+- It is slow on purpose. In our test, 10 minutes of audio took about 4 minutes
+  to scan. Allow 45 minutes or more for a 2 hour mix.
+- Only publish recordings that you have the right to publish.
 
-## Use
+## Install
+
+You need Python 3.10 or newer and ffmpeg.
+
+| System | Get Python and ffmpeg |
+| --- | --- |
+| Mac, with [Homebrew](https://brew.sh) | `brew install python ffmpeg` |
+| Ubuntu or Debian | `sudo apt install python3 python3-venv ffmpeg` |
+| Windows | `winget install Python.Python.3.12 Gyan.FFmpeg`, then open a new terminal |
+
+Get the code from the
+[project page](https://thefertilesoil.org/dj-mix-track-list/), unzip it, and
+open a terminal in the `djmix-tracklist` folder. Then, on Mac or Linux:
 
 ```
-python scripts/scan.py mix.mp3 60 0  > hits_a.jsonl
-python scripts/scan.py mix.mp3 60 30 > hits_b.jsonl
-python scripts/merge.py hits_a.jsonl hits_b.jsonl
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python djmix.py check
 ```
 
-The first number is the step in seconds. The second is the starting offset.
-Running two passes offset by half the step catches short blends.
-Use a smaller step (20 to 30 seconds) to zoom in on a section.
+On Windows (PowerShell), use these two lines in place of the `python3 -m venv`
+and `source` lines:
 
-## Second pass for vocals, acapellas and layered samples
+```
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+```
 
-The first pass finds full tracks. DJs also lay acapellas, vocal snippets and
-samples over other tracks. These show up as matches that appear only once, so
-they need a second pass of their own.
+If PowerShell refuses to run the script, run
+`Set-ExecutionPolicy -Scope Process RemoteSigned` first.
 
-1. Run both offset scans from the section above and merge them. Tracks matched
-   in two or more samples are your main track list.
-2. Entries marked "unconfirmed, heard once" go in a separate second section,
-   for example "Vocals, acapellas and layered samples". Keep them out of the
-   main list.
-3. Zoom in on each one. Scan again with a small step (10 to 15 seconds) and an
-   offset that lands just before that time, then read only the rows near it.
-   This shows how long the layer lasts and whether the match repeats.
-   ```
-   python scripts/scan.py mix.mp3 15 <seconds-before-the-time> > zoom.jsonl
-   ```
-4. Listen to the section. A title that names an acapella, a vocal or a remix
-   usually means a layer. A match from an unrelated track is probably a sample
-   or a mistake. Keep only what you can hear.
-5. Give each entry the same three parts as the main list: the jump point, the
-   artist page and the YouTube link. Tag clear vocal-only entries "vocal".
-6. Say at the top of the section that these were heard once. Readers should
-   know they are short layers and not full tracks.
+`check` should say that everything is installed. In a new terminal, go back to
+the folder and activate `.venv` again before you use the tool.
 
-## Check the results
+## Make a track list
 
-- Shazam can return a wrong match from a single sample. Tracks heard once are
-  marked unconfirmed. Listen before you publish them.
-- Blends, edits, acapellas and remixes are often missed. Fill gaps by ear.
-- Mixes with live vocals over a track can confuse matching.
+Use the path to your own file in place of `mix.mp3`. Put quotes around names
+with spaces.
 
-## The skill
+**1. Try 10 minutes first.**
 
-`SKILL.md` describes the workflow in the Agent Skills format, so an AI
-coding assistant can run it for you.
+```
+python djmix.py scan mix.mp3 --end 10:00
+```
+
+**2. Scan the whole mix.** It takes a sample every 30 seconds and saves each
+result as it goes, in `mix.hits.jsonl`. If it stops, run it again and it
+continues. Samples that failed are retried.
+
+```
+python djmix.py scan mix.mp3
+```
+
+**3. Write the list.**
+
+```
+python djmix.py list mix.mp3
+```
+
+This makes `mix.tracks.txt`, one track per line:
+
+```
+17:30 | Maurice Aymard & Jeep | Mellocoton (Manoo Remix)
+? 25:30 | Stones & Bones | Amahloni (feat. TOSHI) [Eyeronik Remix]
+```
+
+A `?` means the track was heard only once.
+
+**4. Listen and correct.** Open `mix.tracks.txt` in any text editor. Remove the
+`?` from lines that are right, delete lines that are wrong, and add what the
+tool missed. To ask again about one moment:
+
+```
+python djmix.py at mix.mp3 11:01
+```
+
+`at` checks up to five samples around that time, prints what each one heard,
+and changes no files.
+
+**5. Make the page.**
+
+```
+python djmix.py html mix.mp3 --title "My mix"
+```
+
+This makes `mix.html`. Keep it in the same folder as the audio file and open it
+in a browser. Lines still marked `?` are left out unless you add
+`--include-unsure`. If the audio is hosted somewhere else, add
+`--audio-url https://...`. Artist and title links open a YouTube **search**, so
+they never point at a guessed video.
+
+## What goes wrong, and what to do
+
+These all happened on real mixes.
+
+| You see | Why | What to do |
+| --- | --- | --- |
+| The wrong track at a time | One sample matched badly, or two tracks were blending | Run `at` for that time, listen, edit the line |
+| A track listed that you cannot hear | A short vocal or sample on top of another track | Keep it only if you hear it |
+| Nearly every line has `?` | Busy section with quick blends and layers | Scan again with `--step 15` (only new times are checked), then `list` again |
+| The same song twice, as two versions | Shazam matched different remixes | Keep the one you hear |
+| No match for minutes | Unreleased, edited or very quiet music | Fill it in by hand |
+| `failed (TimeoutError)` | The service is slow or limiting you | Wait, then run `scan` again. After 8 failures in a row it stops by itself |
+
+If `mix.tracks.txt` already exists, `list` leaves it alone and writes
+`mix.tracks.new.txt`. Copy the lines you want across.
+
+A track loses its `?` when two samples at least 25 seconds apart agree. Even
+then it can be wrong.
+
+Times are when the track was **first heard by a sample**, so the real start can
+be up to 30 seconds earlier. Adjust the times by hand where it matters.
+
+Do not run several scans at once from one connection. That gets you limited
+sooner.
+
+## For AI assistants
+
+[SKILL.md](SKILL.md) describes the workflow in the Agent Skills format.
 
 ## Share and improve
 
-This project is MIT licensed. Fork it, change it, and share your version.
-Ideas: other recognition services, vocal-only detection, a web interface.
+MIT licensed. Fork it, change it, and share your version. Ideas: other
+recognition services, better handling of blends, vocal detection, a web
+interface.
+
+Made by [The Fertile Soil](https://thefertilesoil.org).

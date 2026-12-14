@@ -5,18 +5,20 @@ description: Identify tracks in a long DJ mix and produce a timestamped track li
 
 # DJ mix track list
 
-1. Check that ffmpeg and `shazamio` are installed.
-2. Run `scripts/scan.py` twice with a 60 second step, the second pass offset by 30 seconds.
-3. Run `scripts/merge.py` on both result files.
-4. For tracks marked unconfirmed, scan that section again with a 20 second step and check the title and artist.
-5. Report the list with timestamps. Say clearly which entries are unconfirmed.
-6. Never present a single-sample match as certain.
+Run commands from the folder that holds `djmix.py`. See README.md to install.
 
-## Second pass for vocals, acapellas and layered samples
+1. `python djmix.py check`
+2. `python djmix.py scan MIX` (long; rerun to resume or retry failures)
+3. `python djmix.py list MIX` writes `MIX.tracks.txt` (the mix name without its extension), or `MIX.tracks.new.txt` if that exists
+4. For doubtful times run `python djmix.py at MIX M:SS`
+5. `python djmix.py html MIX --title "..."`
 
-1. Treat tracks matched in two or more samples as the main list.
-2. Put entries heard only once in a separate section named "Vocals, acapellas and layered samples". Never mix them into the main list.
-3. Zoom in on each one with a 10 to 15 second step and read only the rows near that time.
-4. Listen before keeping an entry. Titles naming an acapella, a vocal or a remix usually mean a layer. An unrelated match is probably a sample or a mistake.
-5. Give each entry a jump point, an artist link and a YouTube link. Tag clear vocal-only entries "vocal".
-6. State at the top of the section that these were heard once and are short layers, not full tracks.
+For "what is playing at M:SS?", run only `at` and report what each sample
+heard. If they disagree, say so.
+
+## Rules
+
+- A match is a suggestion, not a fact. Never present it as certain.
+- Never remove a `?` yourself. Only the person who listened decides that.
+- Report entries marked `?` separately as unconfirmed.
+- Never run scans in parallel.
