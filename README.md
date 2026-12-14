@@ -7,6 +7,24 @@ The tool cuts short samples from your recording, asks Shazam what each one is,
 and writes a list that **you check and correct**. It gets many tracks right. It
 also gets some wrong, so treat its list as a first draft.
 
+## Choose how your page plays
+
+The first time you make a page, the tool asks which you want, and remembers it.
+Change it with `python djmix.py setup`, or for one page with `--play`.
+
+| Choice | What listeners get | Needs |
+| --- | --- | --- |
+| `youtube` | Plays from YouTube. The video owner gets the plays. | The video link |
+| `backup` | Plays from YouTube. If YouTube is unavailable, plays your copy. A **Play with screen off** button also uses your copy. | The video link, the audio file, and the right to publish it |
+| `audio` | Plays your audio file only. | The right to publish it |
+
+On a phone, YouTube stops when the screen turns off. **Play with screen off**
+keeps playing, but YouTube does not count that play. Listeners with YouTube
+Premium can use **Open in YouTube** to get both.
+
+A video can be removed because its owner objects. Keep and publish a copy only
+with permission. The tool does not download anything from YouTube.
+
 ## Before you start
 
 - A fingerprint of each 12 second sample is sent to Shazam, through the unofficial
@@ -102,18 +120,16 @@ and changes no files.
 python djmix.py html mix.mp3 --title "My mix" --youtube "https://www.youtube.com/watch?v=VIDEO_ID"
 ```
 
-This makes `mix.html`. It plays the mix from YouTube, so you do not host or copy
-anyone's audio, and the video's owner gets the views. Use the video that your
-audio came from, so the times line up.
+This makes `mix.html`, using your choice from
+[Choose how your page plays](#choose-how-your-page-plays). Use the video your
+audio came from, so the times line up. With `backup` or `audio`, upload the
+audio file next to the page, or give its address with `--audio-url https://...`.
+With `audio`, leave out `--youtube`.
 
 YouTube does not play on a page opened by double-clicking. To try it, run
 `python -m http.server` in that folder and open
-`http://localhost:8000/mix.html`. On a website it just works. On a phone,
-YouTube may stop when the screen turns off.
-
-If the recording is yours, or you have permission to publish it, use
-`--local-audio` instead of `--youtube` and keep the page next to the audio file.
-If you host that audio somewhere else, use `--audio-url https://...`.
+`http://localhost:8000/mix.html`. That test server cannot jump within your
+audio copy. A real website can.
 
 Lines still marked `?` are left out unless you add `--include-unsure`. Artist
 and title links open a YouTube **search**, so

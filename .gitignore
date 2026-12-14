@@ -6,3 +6,4 @@
 /*.html
 __pycache__/
 .venv/
+djmix.json

@@ -2,6 +2,7 @@
 """djmix: make a timestamped track list from a long DJ mix.
 
   python djmix.py check                  test that everything is installed
+  python djmix.py setup                  choose how your pages play (saved)
   python djmix.py scan  mix.mp3          listen to the mix (slow, safe to stop)
   python djmix.py list  mix.mp3          write mix.tracks.txt for you to correct
   python djmix.py at    mix.mp3 11:01    re-check one moment
@@ -311,22 +312,130 @@ document.querySelectorAll("button[data-t]").forEach(b => b.onclick = () => {
 });
 </script>"""
 
-YOUTUBE_PLAYER = ('<iframe id="yt" src="https://www.youtube-nocookie.com/embed/{id}'
-                  '?enablejsapi=1&amp;rel=0&amp;playsinline=1" title="YouTube player" '
-                  'allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen '
-                  'referrerpolicy="strict-origin-when-cross-origin"></iframe>')
+YOUTUBE_PLAYER = """<div id="video"><div id="yt"></div></div>
+<p id="msg" hidden>YouTube is not available right now.{fallback}</p>
+<p>{buttons}<a id="open" href="https://www.youtube.com/watch?v={id}" target="_blank" rel="noopener">Open in YouTube</a></p>
+<p><small>{note}</small></p>
+{audio}"""
 
 YOUTUBE_SCRIPT = """<script>
-const frame = document.querySelector("#yt");
-const send = (func, args) => frame.contentWindow.postMessage(
-  JSON.stringify({ event: "command", func: func, args: args || [] }),
-  "https://www.youtube-nocookie.com");
+const id = "VIDEO_ID";
+const video = document.querySelector("#video"), msg = document.querySelector("#msg");
+const off = document.querySelector("#off"), link = document.querySelector("#open");
+const audio = document.querySelector("audio");
+let yt = null, ready = false, dead = false, copy = false, wanted = null;
+const ytTime = () => ready && !dead ? yt.getCurrentTime() || 0 : 0;
+function useCopy(t, start) {
+  copy = true;
+  video.hidden = true;
+  audio.hidden = false;
+  off.textContent = "Back to YouTube";
+  if (ready && !dead) yt.pauseVideo();
+  if (t) audio.currentTime = t;
+  if (start) audio.play().catch(() => {});
+}
+function useYouTube() {
+  const t = audio.currentTime;
+  audio.pause();
+  copy = false;
+  audio.hidden = true;
+  video.hidden = false;
+  off.textContent = "Play with screen off";
+  yt.seekTo(t, true);
+  yt.playVideo();
+}
+function fail() {
+  if (dead) return;
+  dead = true;
+  clearTimeout(timer);
+  msg.hidden = false;
+  video.hidden = true;
+  if (!audio) return;
+  off.hidden = true;
+  if (!copy) useCopy(wanted, false);
+}
+if (off) off.onclick = () => {
+  if (!copy) useCopy(ytTime(), true);
+  else if (ready) useYouTube();
+};
+link.onclick = () => {
+  const t = Math.floor(copy ? audio.currentTime : ytTime());
+  link.href = "https://www.youtube.com/watch?v=" + id + (t ? "&t=" + t + "s" : "");
+  if (audio) audio.pause();
+  if (ready && !dead) yt.pauseVideo();
+};
 document.querySelectorAll("button[data-t]").forEach(b => b.onclick = () => {
-  send("seekTo", [Number(b.dataset.t), true]);
-  send("playVideo");
-  frame.scrollIntoView({ block: "nearest" });
+  const t = Number(b.dataset.t);
+  if (copy) {
+    audio.currentTime = t;
+    audio.play().catch(() => {});
+  } else if (ready && !dead) {
+    yt.seekTo(t, true);
+    yt.playVideo();
+  } else {
+    wanted = t;
+  }
 });
+window.onYouTubeIframeAPIReady = () => {
+  yt = new YT.Player("yt", {
+    videoId: id,
+    host: "https://www.youtube-nocookie.com",
+    playerVars: { rel: 0, playsinline: 1 },
+    events: {
+      onReady: () => {
+        ready = true;
+        clearTimeout(timer);
+        if (wanted !== null && !copy) { yt.seekTo(wanted, true); yt.playVideo(); }
+      },
+      onError: fail
+    }
+  });
+};
+const api = document.createElement("script");
+api.src = "https://www.youtube.com/iframe_api";
+api.onerror = fail;
+const timer = setTimeout(() => { if (!ready) fail(); }, 10000);
+document.head.appendChild(api);
 </script>"""
+
+PLAY_MODES = {
+    "youtube": "YouTube only. The video owner gets the plays. No copy is hosted.",
+    "backup": "YouTube first, with your copy of the audio as a backup if YouTube is "
+              "unavailable, and a button to keep playing with the screen off. Only "
+              "if you have the right to publish the audio.",
+    "audio": "Your own audio file only. Only if you have the right to publish it.",
+}
+SETTINGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "djmix.json")
+
+
+def saved_play():
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            mode = json.load(f).get("play")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return mode if mode in PLAY_MODES else None
+
+
+def ask_play():
+    """Ask how new pages should play, and remember the answer."""
+    modes = list(PLAY_MODES)
+    print("How should your pages play a mix?")
+    for n, mode in enumerate(modes, 1):
+        print(f"  {n}. {PLAY_MODES[mode]}")
+    while True:
+        answer = input("Type 1, 2 or 3: ").strip()
+        if answer in ("1", "2", "3"):
+            break
+    mode = modes[int(answer) - 1]
+    with open(SETTINGS, "w", encoding="utf-8") as f:
+        json.dump({"play": mode}, f)
+    print("Saved. Run python djmix.py setup to change it.")
+    return mode
+
+
+def setup(args):
+    ask_play()
 
 
 def youtube_id(link):
@@ -359,6 +468,7 @@ body {{ max-width: 46rem; margin: 0 auto; padding: 2rem 1rem; text-align: left;
        font: 1.05rem/1.7 system-ui, sans-serif; color: #2a2230; background: #faf7f2; }}
 audio {{ width: 100%; position: sticky; top: 0; }}
 iframe {{ display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }}
+[hidden] {{ display: none !important; }}
 ul {{ list-style: none; padding: 0; }}
 li {{ margin: 0 0 .9rem; }}
 button {{ font: inherit; min-width: 5rem; cursor: pointer; }}
@@ -383,19 +493,36 @@ a {{ color: #7a3fd1; }}
 
 
 def player_for(args):
-    """YouTube by default. Your own audio file only when you ask for it."""
-    if args.youtube:
-        if args.local_audio or args.audio_url:
-            die("use --youtube or your own audio (--local-audio, --audio-url), not both.")
-        video = youtube_id(args.youtube)
-        if not video:
-            die(f"that is not a YouTube video link: {args.youtube}")
-        return YOUTUBE_PLAYER.format(id=video), YOUTUBE_SCRIPT
-    if not (args.local_audio or args.audio_url):
-        die("add --youtube LINK to play the mix from YouTube. If you have the right "
-            "to publish the audio file itself, add --local-audio instead.")
-    src = args.audio_url or quote(os.path.basename(args.mix))
-    return AUDIO_PLAYER.format(src=html.escape(src)), AUDIO_SCRIPT
+    """The player and script for the page, using the saved choice unless --play is given."""
+    mode = args.play or saved_play()
+    if not mode:
+        if not sys.stdin.isatty():
+            die("choose how pages play: run python djmix.py setup, or add --play youtube, "
+                "backup or audio.")
+        mode = ask_play()
+    src = html.escape(args.audio_url or quote(os.path.basename(args.mix)))
+    if mode == "audio":
+        if args.youtube:
+            die("your choice is your own audio. Add --play youtube or --play backup to use YouTube.")
+        return AUDIO_PLAYER.format(src=src), AUDIO_SCRIPT
+    if not args.youtube:
+        die("add --youtube LINK with the video your audio came from.")
+    video = youtube_id(args.youtube)
+    if not video:
+        die(f"that is not a YouTube video link: {args.youtube}")
+    backup = mode == "backup"
+    note = "This page plays from YouTube. On a phone, YouTube stops when the screen turns off."
+    if backup:
+        note = ("This page plays from YouTube, so the video owner gets the play. On a phone, "
+                "YouTube stops when the screen turns off. Play with screen off uses this "
+                "site's copy, so YouTube does not count that play. With YouTube Premium, "
+                "Open in YouTube gives you both.")
+    player = YOUTUBE_PLAYER.format(
+        id=video, note=note,
+        fallback=" This page plays its own copy." if backup else "",
+        buttons='<button id="off" type="button">Play with screen off</button> ' if backup else "",
+        audio=f'<audio controls preload="none" src="{src}" hidden></audio>' if backup else "")
+    return player, YOUTUBE_SCRIPT.replace("VIDEO_ID", video)
 
 
 def make_html(args):
@@ -424,11 +551,14 @@ def make_html(args):
         f.write(PAGE.format(title=html.escape(name), main=items(tracks), extra=extra,
                             player=player, script=script))
     print(f"Saved {out} . Tracks confirmed: {len(tracks)}.")
+    mode = args.play or saved_play()
+    if mode == "backup" and not args.audio_url:
+        print("Upload the audio file next to the page. It is the backup copy.")
     if args.youtube:
         print("YouTube does not play on a page opened by double-clicking. To try it, run "
               "python -m http.server in that folder, then open "
               f"http://localhost:8000/{quote(os.path.basename(out))}")
-    elif not args.audio_url:
+    elif not args.audio_url and mode == "audio":
         print("Keep it next to the audio file.")
     if unsure and not args.include_unsure:
         print(f"{len(unsure)} lines still marked ? were left out "
@@ -462,12 +592,13 @@ def main():
     a.add_argument("mix")
     a.add_argument("time", help="for example 11:01")
     a.set_defaults(run=at)
+    sub.add_parser("setup", help="choose how your pages play").set_defaults(run=setup)
     h = sub.add_parser("html", help="make a clickable page")
     h.add_argument("mix")
     h.add_argument("--title")
-    h.add_argument("--youtube", metavar="LINK", help="play the mix from this YouTube video (usual way)")
-    h.add_argument("--local-audio", action="store_true",
-                   help="play your audio file, if you have the right to publish it")
+    h.add_argument("--youtube", metavar="LINK", help="the YouTube video of this mix")
+    h.add_argument("--play", choices=list(PLAY_MODES),
+                   help="override your saved choice for this page")
     h.add_argument("--audio-url", help="web address of your own hosted audio")
     h.add_argument("--include-unsure", action="store_true")
     h.set_defaults(run=make_html)
