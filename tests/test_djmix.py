@@ -1,0 +1,38 @@
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import djmix  # noqa: E402
+
+
+def hit(t, title, artist="A"):
+    return {"t": t, "artist": artist, "title": title}
+
+
+class Tests(unittest.TestCase):
+    def test_blend_does_not_split_a_track(self):
+        found = djmix.plays([hit(0, "One"), hit(30, "Two"), hit(60, "One (Original Mix)")])
+        self.assertEqual([p["title"] for p in found], ["One", "Two"])
+        self.assertTrue(djmix.confirmed(found[0]))
+        self.assertFalse(djmix.confirmed(found[1]))
+
+    def test_overlapping_samples_do_not_confirm(self):
+        self.assertFalse(djmix.confirmed(djmix.plays([hit(0, "One"), hit(15, "One")])[0]))
+
+    def test_times(self):
+        self.assertEqual(djmix.seconds("1:02:03"), 3723)
+        self.assertEqual(djmix.clock(3723), "1:02:03")
+
+    def test_edited_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "t.txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("# note\n\n1:00 | A | One\n? 2:00 | B | Two\n")
+            self.assertEqual(djmix.read_tracks(path),
+                             ([(60, "A", "One")], [(120, "B", "Two")]))
+
+
+if __name__ == "__main__":
+    unittest.main()
