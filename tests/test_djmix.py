@@ -1,3 +1,4 @@
+import argparse
 import os
 import sys
 import tempfile
@@ -40,6 +41,23 @@ class Tests(unittest.TestCase):
             self.assertEqual(djmix.youtube_id(link), "8YmXyBI1-Wk")
         self.assertIsNone(djmix.youtube_id("https://example.com/watch?v=8YmXyBI1-Wk"))
         self.assertIsNone(djmix.youtube_id("https://youtu.be/short"))
+
+    def test_play_choice(self):
+        with tempfile.TemporaryDirectory() as folder:
+            old, djmix.SETTINGS = djmix.SETTINGS, os.path.join(folder, "djmix.json")
+            try:
+                self.assertIsNone(djmix.saved_play())
+                with open(djmix.SETTINGS, "w", encoding="utf-8") as f:
+                    f.write('{"play": "backup"}')
+                self.assertEqual(djmix.saved_play(), "backup")
+                args = argparse.Namespace(play=None, youtube="https://youtu.be/8YmXyBI1-Wk",
+                                          audio_url=None, mix="mix.mp3")
+                player, _ = djmix.player_for(args)
+                self.assertIn('src="mix.mp3"', player)
+                args.play = "youtube"
+                self.assertNotIn("<audio", djmix.player_for(args)[0])
+            finally:
+                djmix.SETTINGS = old
 
 
 if __name__ == "__main__":
