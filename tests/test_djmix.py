@@ -33,6 +33,14 @@ class Tests(unittest.TestCase):
             self.assertEqual(djmix.read_tracks(path),
                              ([(60, "A", "One")], [(120, "B", "Two")]))
 
+    def test_youtube_links(self):
+        for link in ("https://www.youtube.com/watch?v=8YmXyBI1-Wk&t=930s",
+                     "https://youtu.be/8YmXyBI1-Wk",
+                     "youtube.com/live/8YmXyBI1-Wk?t=930s"):
+            self.assertEqual(djmix.youtube_id(link), "8YmXyBI1-Wk")
+        self.assertIsNone(djmix.youtube_id("https://example.com/watch?v=8YmXyBI1-Wk"))
+        self.assertIsNone(djmix.youtube_id("https://youtu.be/short"))
+
 
 if __name__ == "__main__":
     unittest.main()
