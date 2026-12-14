@@ -1,6 +1,6 @@
 # Example: Manoo at Djoon, July 12, 2025
 
-A finished track list built with this tool. Open `index.html` in a browser.
+A finished track list made from this tool's matches, with a page polished by hand. Open `index.html` in a browser.
 Click a time to jump to that point in the mix.
 
 The page expects the audio file next to it, named `manoo-djoon.mp3`.
