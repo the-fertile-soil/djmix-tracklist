@@ -1,4 +1,8 @@
-*.jsonl
+*.hits.jsonl
+*.tracks.txt
 *.mp3
 *.m4a
+*.wav
+/*.html
 __pycache__/
+.venv/
